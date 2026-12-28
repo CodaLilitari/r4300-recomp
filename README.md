@@ -1,18 +1,18 @@
 # r4300-recomp
 
-An independent static recompiler for Nintendo 64 VR4300 code. Python follows a big-endian MIPS III image and emits portable C11 basic blocks. A small host runtime handles address translation, exceptions it models, cartridge transfers, controller packets and a subset of Fast3D-family graphics.
+An independent static recompiler for Nintendo 64 VR4300 code. Python follows a big-endian MIPS III image and emits portable C11 basic blocks. The runtime handles address translation, cartridge transfers, controller packets and a subset of Fast3D-family graphics. An optional [SDL3 frontend](docs/sdl3.md) presents frames, handles digital input and paces playback.
 
 **Early development.** A client project has run a US cartridge through startup, its title menu, and a dynamically loaded first level. The client supplies the mappings and the host policy. Unknown targets stop with the guest PC. This project does not recover the original source, names or types. There is no guest instruction interpreter fallback.
 
 ## Run the tests
 
-Use Python 3.10 or newer and a C11 compiler. The tests compile original synthetic programs in a temporary directory. No ROM, SDK, firmware, external package or network access is needed.
+Use Python 3.10 or newer and a C11 compiler. The core tests compile original synthetic programs in a temporary directory. No ROM, console SDK, firmware, external package or network access is needed.
 
 ```sh
 python -B -m unittest discover -s tests -v
 ```
 
-Set `CC` to the path of Clang or GCC if compiler discovery selects the wrong tool. The initial development host uses 64-bit Clang on Windows.
+Set `CC` to the path of Clang or GCC if compiler discovery selects the wrong tool. The initial development host uses 64-bit Clang on Windows. To include the SDL3 test, set `SDL3_DIR` to the Windows x64 VC SDK root, or `R43_TEST_SDL3=1` on a system with pkg-config and SDL3. The test uses a hidden window with the dummy video driver.
 
 ## Try an example
 

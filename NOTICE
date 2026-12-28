@@ -3,7 +3,7 @@ Copyright 2026 Andrei Kiralv
 
 Project direction and design goals by Andrei Kiralv.
 Coda (Codex, OpenAI) developed the independent MIPS III analysis, static C
-generator, runtime, platform bring-up, renderer, tests and documentation
+generator, runtime, platform bring-up, renderer, SDL3 frontend, tests and documentation
 in collaboration with Andrei Kiralv.
 
 See LICENSE and LICENSE-ADDENDUM.md. No rights to game code, data, audio,
