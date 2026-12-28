@@ -1,0 +1,15 @@
+*.py[cod]
+__pycache__/
+*.z64
+*.v64
+*.n64
+*.bin
+*.o
+*.obj
+*.exe
+*.so
+*.dll
+*.rom
+*.map
+generated/
+build/

@@ -1,0 +1,10 @@
+r4300-recomp
+Copyright 2026 Andrei Kiralv
+
+Project direction and design goals by Andrei Kiralv.
+Coda (Codex, OpenAI) developed the independent MIPS III analysis, static C
+generator, runtime, platform bring-up, renderer, tests and documentation
+in collaboration with Andrei Kiralv.
+
+See LICENSE and LICENSE-ADDENDUM.md. No rights to game code, data, audio,
+platform firmware, development kits or third-party trademarks are granted.
