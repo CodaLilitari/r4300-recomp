@@ -1,6 +1,6 @@
 # SDL3 frontend
 
-The optional host in `frontend/r43_sdl.c` provides a window, keyboard and one gamepad. It presents a completed RGBA5551 framebuffer from the software renderer. It does not emulate the audio processor. The CPU, code generator and renderer can run without a window.
+The optional host in `frontend/r43_sdl.c` provides a window, keyboard, one gamepad and stereo playback. It presents a completed RGBA5551 framebuffer from the software renderer. The CPU, renderer and [RSP audio runner](runtime.md#cartridge-audio) can also run headless.
 
 Compile the frontend as a separate C11 translation unit with the `runtime`, `frontend` and SDL3 include directories. Link the result with the client, its compiled program, the runtime and SDL3. On Windows the x64 VC development package includes `lib/x64/SDL3.lib` and `lib/x64/SDL3.dll`. Put the DLL next to the executable. The development tests used SDL 3.4.2. No SDL binaries ship here.
 
@@ -34,13 +34,19 @@ The host preserves aspect ratio, uses nearest-neighbor sampling, and ignores the
 | L, R | Q, E | Left and right shoulder |
 | C up, left, down, right | I, J, K, L | Right stick, with north and east also mapped to up and right |
 
-F11 toggles fullscreen and Esc closes the window. Holding Tab disables the optional pacing delay.
+F11 toggles fullscreen and Esc closes the window. Holding Tab disables the optional pacing delay and discards incoming audio. Release Tab to resume from current guest time.
+
+## Playback
+
+Call `r43_sdl_audio(video, pcm, bytes, hz)` from the board's audio callback. The frontend opens the default playback device on first use. Pass the unmodified signed 16-bit big-endian stereo bytes. SDL converts to the device format. A false return lets the client report `r43_sdl_error()` and decide whether to stop or continue without output.
+
+For live playback call `r43_sdl_pace` at transfer and presentation boundaries using the same VI count. The queue starts after about 60 ms of input. Small adjustments to the host deadline compensate for clock drift. Unpaced runs discard backlog when queued input exceeds 150 ms. `r43_sdl_audio_queued` reports input bytes. The queue depth never affects guest AI status or CPU timing.
 
 ## Verification
 
 For a reproducible test, open a hidden window with the same dimensions as the framebuffer. Disable pacing and supply scripted input in the client. Set the final argument of `r43_sdl_present` to true to read back the final frame and compare every five-bit color channel to the guest memory. This check needs 1:1 pixel output. A scaled or mismatched result fails.
 
-The SDL3 test sends a synthetic color ramp covering all RGB555 colors with both values of the extra bit. It also checks input, focus loss, exit, resizing the input texture and an invalid memory range. These tests require no ROM or real display.
+The SDL3 test sends a synthetic color ramp covering all RGB555 colors with both values of the extra bit. It also checks input, focus loss, exit, texture resizing, invalid buffers, stream consumption, the queue bound, rate changes and mute and resume. These tests use the dummy drivers and require no ROM, display or sound card.
 
 ```powershell
 $env:SDL3_DIR = 'D:\deps\SDL3-3.4.2'

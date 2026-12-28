@@ -29,5 +29,6 @@ class Presentation(unittest.TestCase):
                             "-I", ROOT / "runtime", "-I", ROOT / "frontend",
                             ROOT / "tests/sdl3.c", ROOT / "frontend/r43_sdl.c", *flags,
                             "-o", exe], cwd=d, check=True, timeout=90)
-            env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_RENDER_DRIVER="software")
+            env = dict(os.environ, SDL_VIDEODRIVER="dummy", SDL_RENDER_DRIVER="software",
+                       SDL_AUDIODRIVER="dummy")
             subprocess.run([exe], env=env, cwd=d, check=True, timeout=20)

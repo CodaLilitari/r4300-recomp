@@ -25,6 +25,42 @@ static void pairs(uint32_t *word, unsigned bits, unsigned mask, unsigned pairs) 
     }
 }
 
+/* There are four bytes per stereo sample frame. Keep fractional CPU ticks
+ * across buffers, independent of the host device or wall clock. */
+enum { AI_CLOCK = 48681812, CPU_CLOCK = 93750000 };
+
+static void ai_start(n64 *s, uint64_t start, uint32_t addr, uint32_t bytes) {
+    uint32_t div = (s->ai[4] & 0x3fff) + 1;
+    uint64_t ticks = (uint64_t)(bytes / 4) * CPU_CLOCK * div + s->ai_phase;
+    s->ai_phase = (uint32_t)(ticks % AI_CLOCK);
+    s->ai_end = start + ticks / AI_CLOCK;
+    s->ai[1] = bytes;
+    s->ai[3] = 0x40000000u;
+    s->audio(s, s->cpu.ram + addr, bytes, (AI_CLOCK + div / 2) / div);
+}
+
+static int ai_enqueue(n64 *s, uint32_t len) {
+    uint32_t addr = s->ai[0] & 0xfffff8, bytes = len & 0x3fff8;
+    if (!bytes) return 1;
+    if (!(s->ai[2] & 1) || s->ai_bytes || (uint64_t)addr + bytes > s->cpu.ram_size) return 0;
+    if (!s->ai_end) {
+        ai_start(s, s->cpu.steps, addr, bytes);
+    } else {
+        s->ai_pending = addr;
+        s->ai_bytes = bytes;
+        s->ai[3] |= 0x80000000u;
+    }
+    return 1;
+}
+
+static uint32_t ai_remaining(const n64 *s) {
+    if (s->cpu.steps >= s->ai_end) return 0;
+    uint64_t pair = (uint64_t)CPU_CLOCK * 2 * ((s->ai[4] & 0x3fff) + 1);
+    uint64_t ticks = (s->ai_end - s->cpu.steps) * AI_CLOCK;
+    uint32_t remaining = (uint32_t)((ticks + pair - 1) / pair) * 8;
+    return remaining < s->ai[1] ? remaining : s->ai[1];
+}
+
 static int board_read(r43 *c, uint32_t a, unsigned w, uint64_t *data) {
     n64 *s = c->host;
     if (a >= PIF && a + (uint64_t)w <= PIF + 64) {
@@ -52,6 +88,7 @@ static int board_read(r43 *c, uint32_t a, unsigned w, uint64_t *data) {
         }
     } else if (a >= AIREG && a < AIREG + sizeof s->ai) {
         *data = s->ai[(a - AIREG) / 4];
+        if (s->audio && a == AIREG + 4) *data = ai_remaining(s);
     } else if (a >= PIREG && a < PIREG + sizeof s->pi) {
         *data = s->pi[(a - PIREG) / 4];
     } else if (a == SIREG || a == SIREG + 4 || a == SIREG + 16 || a == SIREG + 24) {
@@ -171,6 +208,12 @@ static int board_write(r43 *c, uint32_t a, unsigned w, uint64_t value) {
     } else if (a == SIREG + 4 || a == SIREG + 16) {
         return serial_dma(s, a == SIREG + 16, v);
     } else if (a >= AIREG && a < AIREG + sizeof s->ai) {
+        if (s->audio) {
+            if (a == AIREG + 4) return ai_enqueue(s, v);
+            /* Mid-transfer pause and divider changes are not modeled. */
+            if (s->ai_end && ((a == AIREG + 8 && !(v & 1)) ||
+                (a == AIREG + 16 && ((v ^ s->ai[4]) & 0x3fff)))) return 0;
+        }
         if (a == AIREG + 12) s->mi[2] &= ~AI;
         else s->ai[(a - AIREG) / 4] = v;
         if (a == AIREG + 4 && v) {
@@ -217,8 +260,16 @@ void n64_events(r43 *c) {
     if (s->si_end && c->steps >= s->si_end) {
         s->si_end = 0; s->si[6] = 0x1000; s->mi[2] |= SI;
     }
-    if (s->ai_end && c->steps >= s->ai_end) {
-        s->ai_end = 0; s->ai[3] = 0; s->ai[1] = 0; s->mi[2] |= AI;
+    while (s->ai_end && c->steps >= s->ai_end) {
+        if (s->ai_bytes) {
+            uint32_t bytes = s->ai_bytes;
+            s->ai_bytes = 0;
+            s->mi[2] |= AI; /* A full FIFO just made room. */
+            ai_start(s, s->ai_end, s->ai_pending, bytes);
+        } else {
+            s->ai_end = 0; s->ai[3] = 0; s->ai[1] = 0;
+            if (!s->audio) s->mi[2] |= AI;
+        }
     }
     if (s->mi[2] & s->mi[3]) c->cp0[R43_CAUSE] |= 0x400;
     else c->cp0[R43_CAUSE] &= ~0x400u;

@@ -136,6 +136,10 @@ class Execution(unittest.TestCase):
         with TemporaryDirectory() as tmp:
             compile_run(Path(tmp), [ROOT / "tests/platform.c"])
 
+    def test_audio(self):
+        with TemporaryDirectory() as tmp:
+            compile_run(Path(tmp), [ROOT / "tests/audio.c"])
+
 
 if __name__ == "__main__":
     unittest.main()

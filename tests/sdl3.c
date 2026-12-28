@@ -1,4 +1,4 @@
-/* Synthetic RGB ramp and event injection. Runs on SDL's dummy driver. */
+/* Synthetic RGB ramp, stereo buffers and event injection on SDL dummy drivers. */
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -48,12 +48,30 @@ int main(void) {
     assert(!r43_sdl_present(v, &board, &target, true)); /* not 1:1 */
     assert(r43_sdl_poll(v));
     assert(!r43_sdl_buttons(v));
+    static const uint8_t stereo[2048] = {0x40, 0, 0xc0, 0};
+    assert(!r43_sdl_audio_queued(v));
+    assert(!r43_sdl_audio(v, NULL, 8, 24000));
+    assert(!r43_sdl_audio(v, stereo, 3, 24000));
+    assert(!r43_sdl_audio(v, stereo, 8, 0));
+    assert(r43_sdl_audio(v, stereo, 256, 24000));
+    assert(!strcmp(SDL_GetCurrentAudioDriver(), "dummy"));
+    assert(r43_sdl_audio_queued(v) == 256); /* paused until primed */
+    for (unsigned i = 0; i < 3; ++i) assert(r43_sdl_audio(v, stereo, sizeof stereo, 24000));
+    Uint64 until = SDL_GetTicks() + 1500;
+    while (r43_sdl_audio_queued(v) >= 6400 && SDL_GetTicks() < until) SDL_Delay(5);
+    assert(r43_sdl_audio_queued(v) >= 0 && r43_sdl_audio_queued(v) < 6400);
+    for (unsigned i = 0; i < 200; ++i) {
+        assert(r43_sdl_audio(v, stereo, sizeof stereo, 24000));
+        assert(r43_sdl_audio_queued(v) <= 14400 + (int)sizeof stereo);
+    }
     key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_Z);
     key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_RETURN);
     key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_RIGHT);
     key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_TAB);
     assert(r43_sdl_poll(v));
     assert(r43_sdl_buttons(v) == 0x91000000u && r43_sdl_fast_forward(v));
+    assert(r43_sdl_audio(v, stereo, sizeof stereo, 24000));
+    assert(r43_sdl_audio_queued(v) == 0);
     key(SDL_EVENT_KEY_UP, SDL_SCANCODE_Z);
     assert(r43_sdl_poll(v));
     assert(r43_sdl_buttons(v) == 0x11000000u);
@@ -62,6 +80,10 @@ int main(void) {
     assert(SDL_PushEvent(&lost));
     assert(r43_sdl_poll(v));
     assert(!r43_sdl_buttons(v) && !r43_sdl_fast_forward(v));
+    assert(r43_sdl_audio(v, stereo, 128, 24000));
+    assert(r43_sdl_audio_queued(v) == 128);
+    assert(r43_sdl_audio(v, stereo, 256, 32000));
+    assert(r43_sdl_audio_queued(v) == 256);
     r43_sdl_pace(v, 2, 60);
     r43_sdl_pace(v, 5, 0);
     key(SDL_EVENT_KEY_DOWN, SDL_SCANCODE_ESCAPE);

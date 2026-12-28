@@ -7,6 +7,9 @@ struct r43_sdl {
     SDL_Renderer *renderer;
     SDL_Texture *screen;
     SDL_Gamepad *pad;
+    SDL_AudioStream *stream;
+    Uint32 rate;
+    bool playing;
     SDL_InitFlags flags;
     int tex_w, tex_h;
     bool quit, keys[SDL_SCANCODE_COUNT];
@@ -20,6 +23,7 @@ const char *r43_sdl_error(void) {
 
 void r43_sdl_close(r43_sdl *v) {
     if (!v) return;
+    if (v->stream) SDL_DestroyAudioStream(v->stream);
     if (v->pad) SDL_CloseGamepad(v->pad);
     if (v->screen) SDL_DestroyTexture(v->screen);
     if (v->renderer) SDL_DestroyRenderer(v->renderer);
@@ -113,6 +117,57 @@ uint32_t r43_sdl_buttons(const r43_sdl *v) {
 
 bool r43_sdl_fast_forward(const r43_sdl *v) {
     return v->keys[SDL_SCANCODE_TAB];
+}
+
+int r43_sdl_audio_queued(const r43_sdl *v) {
+    return v->stream ? SDL_GetAudioStreamQueued(v->stream) : 0;
+}
+
+static bool clear_sound(r43_sdl *v) {
+    if (!v->stream) return true;
+    if (v->playing && !SDL_PauseAudioStreamDevice(v->stream)) return false;
+    v->playing = false;
+    return SDL_ClearAudioStream(v->stream);
+}
+
+bool r43_sdl_audio(r43_sdl *v, const uint8_t *pcm, uint32_t bytes, uint32_t hz) {
+    if (!pcm || !bytes || bytes > 0x3fff8 || (bytes & 3) || !hz || hz > 192000)
+        return SDL_SetError("Invalid stereo DMA buffer");
+    if (r43_sdl_fast_forward(v)) return clear_sound(v);
+    if (!(v->flags & SDL_INIT_AUDIO)) {
+        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return false;
+        v->flags |= SDL_INIT_AUDIO;
+    }
+    if (v->rate != hz || !v->stream) {
+        if (v->stream) SDL_DestroyAudioStream(v->stream);
+        SDL_AudioSpec input = {SDL_AUDIO_S16BE, 2, (int)hz};
+        v->stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &input, NULL, NULL);
+        if (!v->stream) return false;
+        v->playing = false;
+        v->rate = hz;
+    }
+    /* Prebuffer 60 ms to cover host scheduling and irregular draw intervals.
+     * Never let an unpaced replay build up more than 150 ms plus one DMA. */
+    int queued = r43_sdl_audio_queued(v);
+    if (queued < 0) return false;
+    if ((uint32_t)queued > hz * 4 * 150 / 1000) {
+        if (!clear_sound(v)) return false;
+        queued = 0;
+    }
+    /* Steer wall-clock pacing gently against device drift. This only moves
+     * the next host deadline. Guest clocks and sample pitch stay unchanged. */
+    if (v->playing && v->due) {
+        Sint64 queued_ns = (Sint64)queued * 1000000000 / (hz * 4);
+        Sint64 adjust = (queued_ns - 60000000) / 16;
+        adjust = SDL_clamp(adjust, -1500000, 1500000);
+        if (v->due > 1500000) v->due = (Uint64)((Sint64)v->due + adjust);
+    }
+    if (!SDL_PutAudioStreamData(v->stream, pcm, (int)bytes)) return false;
+    if (!v->playing && (uint32_t)queued + bytes >= hz * 4 * 60 / 1000) {
+        if (!SDL_ResumeAudioStreamDevice(v->stream)) return false;
+        v->playing = true;
+    }
+    return true;
 }
 
 /* Compare the renderer's last 1:1 output with all five-bit channels in RDRAM. */
