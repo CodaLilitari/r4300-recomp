@@ -171,7 +171,8 @@ def simple(x):
     if op == "eret":
         return "r43_eret(c);"
     if op == "break":
-        return f"r43_fail(c, R43_BREAK, {x.uimm >> 6});"
+        code = (x.rs << 15) | (x.rt << 10) | (x.rd << 5) | x.sa
+        return f"r43_fail(c, R43_BREAK, {code});"
     if op == "syscall":
         return "r43_fail(c, R43_SYSCALL, c->pc);"
     if op in DELAYED:

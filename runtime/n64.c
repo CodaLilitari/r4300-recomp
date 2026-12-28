@@ -141,7 +141,7 @@ static int board_write(r43 *c, uint32_t a, unsigned w, uint64_t value) {
     n64 *s = c->host;
     uint32_t v = (uint32_t)value;
     if (a >= PIF && a + (uint64_t)w <= PIF + 64) {
-        put_be(s->pif + (a - PIF), w, v);
+        put_be(s->pif + (a - PIF), w, value);
     } else if (a >= 0x04000000 && a < 0x04002000) {
         put_be(s->sp_mem + (a & 8191), w, value);
     } else if (w != 4) {

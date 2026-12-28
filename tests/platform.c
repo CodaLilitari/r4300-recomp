@@ -54,6 +54,8 @@ int main(void) {
     assert(n64_start(&s, ram, sizeof ram, cart, sizeof cart, 0x80000400));
     assert(ram[0x400] == 16 && s.cpu.ram_size == sizeof ram);
     assert(r43_load(&s.cpu, 0xb0000000u, 4) == 0x80371240u);
+    r43_store(&s.cpu, 0xbfc007c0u, 8, UINT64_C(0x12345678abcdef01));
+    assert(r43_load(&s.cpu, 0xbfc007c0u, 8) == UINT64_C(0x12345678abcdef01));
     wr(0x430000c, 0x200);
     assert(s.mi[3] == 16);
     wr(0x4600000, 0x2000);

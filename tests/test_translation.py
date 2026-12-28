@@ -116,6 +116,7 @@ class Execution(unittest.TestCase):
              imm(17, 0, 2, 4 << 11), STOP],
             [imm(35, 4, 0, 1), STOP],
             [special(8, s=4), special(8, s=5)],
+            [(0xabcde << 6) | STOP],
             [special(8, s=4)],
         ]
         roots, data = [], bytearray()

@@ -43,7 +43,8 @@ int main(void) {
     init(12); g[1] = 0x3f800000; expect(R43_BREAK); assert(g[2] == 0x40000000);
     init(13); expect(R43_UNALIGNED);
     init(14); expect(R43_BAD_DELAY);
-    init(15); expect(R43_BAD_DELAY);
+    init(15); expect(R43_BREAK); assert(cpu.bad == 0xabcde);
+    init(16); expect(R43_BAD_DELAY);
     init(0); cpu.pc = 0x88000000u; expect(R43_UNMAPPED_CODE);
     r43_mult(&cpu, UINT64_MAX, UINT64_MAX, 64, 0);
     assert(cpu.hi == UINT64_MAX - 1 && cpu.lo == 1);
